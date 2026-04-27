@@ -7877,6 +7877,26 @@ class AIAgent:
             or base_url_host_matches(self.base_url, "api.deepseek.com")
         )
 
+    def _should_strip_reasoning_details_for_api(self) -> bool:
+        """Return True when outgoing chat history must omit ``reasoning_details``.
+
+        ``reasoning_details`` is preserved for providers like OpenRouter that use
+        signed reasoning continuity across turns. Native DeepSeek does not
+        document the field on chat-completions messages, so replaying assistant
+        history with it can trigger HTTP 400 on ``api.deepseek.com``.
+        """
+        provider = (self.provider or "").lower()
+        return (
+            provider == "deepseek"
+            or base_url_host_matches(self.base_url, "api.deepseek.com")
+        )
+
+    def _sanitize_reasoning_details_for_api(self, api_msg: dict) -> dict:
+        """Drop provider-specific reasoning continuity fields when unsupported."""
+        if self._should_strip_reasoning_details_for_api():
+            api_msg.pop("reasoning_details", None)
+        return api_msg
+
     def _copy_reasoning_content_for_api(self, source_msg: dict, api_msg: dict) -> None:
         """Copy provider-facing reasoning fields onto an API replay message."""
         if source_msg.get("role") != "assistant":
@@ -9755,8 +9775,10 @@ class AIAgent:
                 # for Codex Responses compatibility.
                 if self._should_sanitize_tool_calls():
                     self._sanitize_tool_calls_for_strict_api(api_msg)
-                # Keep 'reasoning_details' - OpenRouter uses this for multi-turn reasoning context
-                # The signature field helps maintain reasoning continuity
+                # Keep reasoning_details for providers that explicitly support
+                # reasoning continuity on replay (e.g. OpenRouter). Native
+                # DeepSeek rejects this undocumented field on assistant history.
+                self._sanitize_reasoning_details_for_api(api_msg)
                 api_messages.append(api_msg)
 
             # Build the final system message: cached prompt + ephemeral system prompt.

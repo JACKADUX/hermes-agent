@@ -186,6 +186,54 @@ class TestCopyReasoningContentForApi:
         assert "reasoning_content" not in api_msg
 
 
+class TestReasoningDetailsSanitization:
+    """Native DeepSeek strips OpenRouter-style reasoning continuity fields."""
+
+    def test_native_deepseek_provider_strips_reasoning_details(self) -> None:
+        agent = _make_agent(provider="deepseek", model="deepseek-v4-pro")
+        assert agent._should_strip_reasoning_details_for_api() is True
+
+        api_msg = {
+            "role": "assistant",
+            "content": "hello",
+            "reasoning_details": [{"type": "thinking", "thinking": "opaque"}],
+        }
+        agent._sanitize_reasoning_details_for_api(api_msg)
+        assert "reasoning_details" not in api_msg
+
+    def test_deepseek_host_strips_reasoning_details_for_custom_provider(self) -> None:
+        agent = _make_agent(
+            provider="custom",
+            model="deepseek-v4-pro",
+            base_url="https://api.deepseek.com/v1",
+        )
+        assert agent._should_strip_reasoning_details_for_api() is True
+
+        api_msg = {
+            "role": "assistant",
+            "content": "hello",
+            "reasoning_details": [{"type": "thinking", "thinking": "opaque"}],
+        }
+        agent._sanitize_reasoning_details_for_api(api_msg)
+        assert "reasoning_details" not in api_msg
+
+    def test_openrouter_keeps_reasoning_details(self) -> None:
+        agent = _make_agent(
+            provider="openrouter",
+            model="deepseek/deepseek-v4-pro",
+            base_url="https://openrouter.ai/api/v1",
+        )
+        assert agent._should_strip_reasoning_details_for_api() is False
+
+        api_msg = {
+            "role": "assistant",
+            "content": "hello",
+            "reasoning_details": [{"type": "thinking", "thinking": "opaque"}],
+        }
+        agent._sanitize_reasoning_details_for_api(api_msg)
+        assert "reasoning_details" in api_msg
+
+
 class TestNeedsKimiToolReasoning:
     """The extracted _needs_kimi_tool_reasoning() helper keeps Kimi behavior intact."""
 
